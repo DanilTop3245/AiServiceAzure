@@ -1,4 +1,4 @@
-const axios = require("axios");
+const sdk = require("microsoft-cognitiveservices-speech-sdk");
 
 function createSpeechModule() {
   const key = process.env.AZURE_SPEECH_KEY;
@@ -24,36 +24,32 @@ function createSpeechModule() {
 
       const locale = localeByLang[language] || "uk-UA";
       const voice = voiceByLang[language] || defaultVoice;
-      const endpoint = `https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`;
 
-      const ssml = `
-        <speak version='1.0' xml:lang='${locale}'>
-          <voice name='${voice}'>${escapeXml(text)}</voice>
-        </speak>
-      `.trim();
+      // Create speech config
+      const speechConfig = sdk.SpeechConfig.fromSubscription(key, region);
+      speechConfig.speechSynthesisVoiceName = voice;
+      speechConfig.speechSynthesisOutputFormat = sdk.SpeechSynthesisOutputFormat.Audio16Khz128KBitRateMonoMp3;
 
-      const response = await axios.post(endpoint, ssml, {
-        responseType: "arraybuffer",
-        headers: {
-          "Ocp-Apim-Subscription-Key": key,
-          "Content-Type": "application/ssml+xml",
-          "X-Microsoft-OutputFormat": "audio-16khz-128kbitrate-mono-mp3",
-          "User-Agent": "AiServiceAzureBot"
-        }
+      // Create synthesizer
+      const synthesizer = new sdk.SpeechSynthesizer(speechConfig);
+
+      return new Promise((resolve, reject) => {
+        synthesizer.speakTextAsync(text, (result) => {
+          if (result.reason === sdk.ResultReason.SynthesizingAudioCompleted) {
+            resolve(Buffer.from(result.audioData));
+          } else {
+            reject(new Error(`Speech synthesis failed: ${result.errorDetails}`));
+          }
+          synthesizer.close();
+        }, (error) => {
+          reject(error);
+          synthesizer.close();
+        });
       });
-
-      return Buffer.from(response.data);
     }
   };
 }
 
-function escapeXml(value) {
-  return String(value)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
-}
+module.exports = { createSpeechModule };
 
 module.exports = { createSpeechModule };
