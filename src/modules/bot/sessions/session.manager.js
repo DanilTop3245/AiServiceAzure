@@ -9,7 +9,8 @@ class SessionManager {
         language: "uk",
         lastText: "",
         lastTranslatedText: "",
-        lastSearch: null
+        lastSearch: null,
+        pendingAction: null
       });
     }
     return this.sessions.get(userId);

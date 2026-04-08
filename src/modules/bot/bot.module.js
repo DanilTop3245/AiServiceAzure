@@ -16,7 +16,8 @@ function createBotModule({ vision, speech, translator, search, word }) {
     sessionManager
   });
   const messageHandler = createMessageHandler({
-    sessionManager
+    sessionManager,
+    translator
   });
   const callbackHandler = createCallbackHandler({
     sessionManager,

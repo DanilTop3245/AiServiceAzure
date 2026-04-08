@@ -6,8 +6,8 @@ function validateEnv() {
   const searchProvider = String(process.env.SEARCH_PROVIDER || "auto").trim().toLowerCase();
   const hasAzureSearch =
     Boolean(process.env.AZURE_SEARCH_ENDPOINT) &&
-    Boolean(process.env.AZURE_SEARCH_KEY) &&
-    Boolean(process.env.AZURE_SEARCH_INDEX);
+    Boolean(process.env.AZURE_SEARCH_KEY);
+  const hasAzureSearchIndex = Boolean(process.env.AZURE_SEARCH_INDEX);
   const hasBingSearch = Boolean(process.env.BING_SEARCH_KEY);
 
   if (missing.length > 0) {
@@ -30,8 +30,12 @@ function validateEnv() {
   }
 
   if (searchProvider === "azure" && !hasAzureSearch) {
-    logger.warn("Search module expects Azure AI Search, but AZURE_SEARCH_ENDPOINT / AZURE_SEARCH_KEY / AZURE_SEARCH_INDEX are incomplete.");
+    logger.warn("Search module expects Azure AI Search, but AZURE_SEARCH_ENDPOINT / AZURE_SEARCH_KEY are incomplete.");
     return;
+  }
+
+  if (searchProvider === "azure" && hasAzureSearch && !hasAzureSearchIndex) {
+    logger.warn("AZURE_SEARCH_INDEX is not set. The app will try to detect the first available index automatically.");
   }
 
   if (searchProvider === "bing" && !hasBingSearch) {

@@ -3,15 +3,12 @@
 const BOT_ACTIONS = {
   VOICE: "action:voice",
   TRANSLATE: "action:translate",
+  TRANSLATE_SEARCH: "action:translate_search",
   SEARCH: "action:search",
   WORD: "action:word"
 };
 
-const TRANSLATE_LANG_ACTIONS = {
-  UK: "lang:uk",
-  EN: "lang:en",
-  PL: "lang:pl"
-};
+const DEFAULT_TRANSLATE_CODES = ["uk", "en", "pl", "de", "fr", "es"];
 
 function createMainKeyboard() {
   return Markup.inlineKeyboard([
@@ -22,19 +19,37 @@ function createMainKeyboard() {
   ]);
 }
 
-function createTranslateLanguageKeyboard() {
-  return Markup.inlineKeyboard([
-    [
-      Markup.button.callback("\u0423\u043A\u0440\u0430\u0457\u043D\u0441\u044C\u043A\u0430", TRANSLATE_LANG_ACTIONS.UK),
-      Markup.button.callback("English", TRANSLATE_LANG_ACTIONS.EN),
-      Markup.button.callback("Polski", TRANSLATE_LANG_ACTIONS.PL)
-    ]
-  ]);
+function createTranslateLanguageKeyboard(languages = [], options = {}) {
+  const includeSearch = options.includeSearch !== false;
+  const source = Array.isArray(languages) && languages.length ? languages : DEFAULT_TRANSLATE_CODES.map((code) => ({ code }));
+  const rows = [];
+
+  for (let i = 0; i < source.length; i += 2) {
+    const pair = source.slice(i, i + 2).map((language) => {
+      const code = String(language.code || "").trim().toLowerCase();
+      if (!code) {
+        return null;
+      }
+
+      const labelBase = language.name || language.nativeName || language.englishName || code;
+      const label = `${labelBase} (${code})`;
+      return Markup.button.callback(label, `lang:${code}`);
+    }).filter(Boolean);
+
+    if (pair.length) {
+      rows.push(pair);
+    }
+  }
+
+  if (includeSearch) {
+    rows.push([Markup.button.callback("\u041F\u043E\u0438\u0441\u043A \u044F\u0437\u044B\u043A\u0430", BOT_ACTIONS.TRANSLATE_SEARCH)]);
+  }
+
+  return Markup.inlineKeyboard(rows);
 }
 
 module.exports = {
   BOT_ACTIONS,
-  TRANSLATE_LANG_ACTIONS,
   createMainKeyboard,
   createTranslateLanguageKeyboard
 };
