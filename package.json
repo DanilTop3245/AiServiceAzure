@@ -1,0 +1,21 @@
+{
+  "name": "aiserviceazure-telegram-backend",
+  "version": "0.1.0",
+  "description": "Telegram bot backend with Azure Vision, Speech, Translator, Search and Word generation.",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "env:init": "node scripts/init-env.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "axios": "^1.8.4",
+    "docx": "^9.1.0",
+    "dotenv": "^16.4.5",
+    "telegraf": "^4.16.3"
+  }
+}
+
