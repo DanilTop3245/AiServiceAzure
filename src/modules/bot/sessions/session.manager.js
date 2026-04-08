@@ -8,7 +8,8 @@ class SessionManager {
       this.sessions.set(userId, {
         language: "uk",
         lastText: "",
-        lastTranslatedText: ""
+        lastTranslatedText: "",
+        lastSearch: null
       });
     }
     return this.sessions.get(userId);

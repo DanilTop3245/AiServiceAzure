@@ -15,7 +15,8 @@ function createMessageHandler({ sessionManager }) {
       const userId = String(ctx.from.id);
       sessionManager.update(userId, {
         lastText: text,
-        lastTranslatedText: ""
+        lastTranslatedText: "",
+        lastSearch: null
       });
 
       await ctx.reply(

@@ -3,6 +3,12 @@ const { logger } = require("../core/logger");
 function validateEnv() {
   const required = ["TELEGRAM_BOT_TOKEN"];
   const missing = required.filter((key) => !process.env[key]);
+  const searchProvider = String(process.env.SEARCH_PROVIDER || "auto").trim().toLowerCase();
+  const hasAzureSearch =
+    Boolean(process.env.AZURE_SEARCH_ENDPOINT) &&
+    Boolean(process.env.AZURE_SEARCH_KEY) &&
+    Boolean(process.env.AZURE_SEARCH_INDEX);
+  const hasBingSearch = Boolean(process.env.BING_SEARCH_KEY);
 
   if (missing.length > 0) {
     throw new Error(
@@ -23,8 +29,20 @@ function validateEnv() {
     logger.warn("Translator module is not configured yet (AZURE_TRANSLATOR_KEY / AZURE_TRANSLATOR_REGION).");
   }
 
-  if (!process.env.AZURE_SEARCH_ENDPOINT || !process.env.AZURE_SEARCH_KEY || !process.env.AZURE_SEARCH_INDEX) {
-    logger.warn("Search module is not configured yet (AZURE_SEARCH_ENDPOINT / AZURE_SEARCH_KEY / AZURE_SEARCH_INDEX).");
+  if (searchProvider === "azure" && !hasAzureSearch) {
+    logger.warn("Search module expects Azure AI Search, but AZURE_SEARCH_ENDPOINT / AZURE_SEARCH_KEY / AZURE_SEARCH_INDEX are incomplete.");
+    return;
+  }
+
+  if (searchProvider === "bing" && !hasBingSearch) {
+    logger.warn("Search module expects Bing Search, but BING_SEARCH_KEY is missing.");
+    return;
+  }
+
+  if (!hasAzureSearch && !hasBingSearch) {
+    logger.warn(
+      "Search module is not configured yet. Provide Azure AI Search (AZURE_SEARCH_ENDPOINT / AZURE_SEARCH_KEY / AZURE_SEARCH_INDEX) or Bing Search (BING_SEARCH_KEY)."
+    );
   }
 }
 

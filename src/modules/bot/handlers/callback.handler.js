@@ -1,18 +1,85 @@
-﻿const {
+const {
   BOT_ACTIONS,
   createMainKeyboard,
   createTranslateLanguageKeyboard
 } = require("../keyboards/main.keyboard");
 const { logger } = require("../../../core/logger");
 
-function formatSearchResults(results) {
-  if (!results.length) {
-    return "\u041D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u043E.";
+const TELEGRAM_MESSAGE_LIMIT = 4000;
+
+function trimText(value, maxLength) {
+  if (!value || value.length <= maxLength) {
+    return value;
   }
 
-  return results
-    .map((item, index) => `${index + 1}. ${item.title}\n${item.snippet}`)
-    .join("\n\n");
+  return `${value.slice(0, Math.max(0, maxLength - 1)).trimEnd()}…`;
+}
+
+function createReplyOptions() {
+  return {
+    ...createMainKeyboard(),
+    disable_web_page_preview: true
+  };
+}
+
+function formatSearchResults(searchResponse) {
+  const headerLines = [
+    "Поиск по тексту",
+    `Провайдер: ${searchResponse.providerLabel}`
+  ];
+
+  if (searchResponse.query) {
+    headerLines.push(`Запрос: ${trimText(searchResponse.query, 180)}`);
+  }
+
+  if (searchResponse.warning) {
+    headerLines.push(`Примечание: ${trimText(searchResponse.warning, 240)}`);
+  }
+
+  if (!searchResponse.results.length) {
+    return [...headerLines, "", searchResponse.message || "Ничего не найдено."].join("\n");
+  }
+
+  let message = `${headerLines.join("\n")}\n\n`;
+
+  for (const [index, item] of searchResponse.results.entries()) {
+    const resultLines = [
+      `${index + 1}. ${item.title}`,
+      trimText(item.snippet, 320)
+    ];
+
+    if (item.url) {
+      resultLines.push(`Источник: ${item.url}`);
+    }
+
+    const block = resultLines.join("\n");
+    const separator = index === 0 ? "" : "\n\n";
+    const candidate = `${message}${separator}${block}`;
+
+    if (candidate.length > TELEGRAM_MESSAGE_LIMIT) {
+      const remaining = searchResponse.results.length - index;
+      return `${message}\n\n... и ещё ${remaining} результат(ов).`;
+    }
+
+    message = candidate;
+  }
+
+  return message;
+}
+
+function buildDocumentFilename() {
+  const now = new Date();
+  const stamp = [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0")
+  ].join("");
+  const time = [
+    String(now.getHours()).padStart(2, "0"),
+    String(now.getMinutes()).padStart(2, "0")
+  ].join("");
+
+  return `search-report-${stamp}-${time}.docx`;
 }
 
 function getWorkingText(session) {
@@ -41,12 +108,12 @@ function createCallbackHandler({
       try {
         if (callbackData === BOT_ACTIONS.VOICE) {
           if (!workingText) {
-            await ctx.answerCbQuery("\u041D\u0435\u0442 \u0442\u0435\u043A\u0441\u0442\u0430 \u0434\u043B\u044F \u043E\u0437\u0432\u0443\u0447\u0438\u0432\u0430\u043D\u0438\u044F");
-            await ctx.reply("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u043E\u0442\u043F\u0440\u0430\u0432\u044C\u0442\u0435 \u0442\u0435\u043A\u0441\u0442 \u0438\u043B\u0438 \u0444\u043E\u0442\u043E \u0441 \u0442\u0435\u043A\u0441\u0442\u043E\u043C.");
+            await ctx.answerCbQuery("Нет текста для озвучивания");
+            await ctx.reply("Сначала отправьте текст или фото с текстом.");
             return;
           }
 
-          await ctx.answerCbQuery("\u0413\u0435\u043D\u0435\u0440\u0438\u0440\u0443\u044E \u0430\u0443\u0434\u0438\u043E...");
+          await ctx.answerCbQuery("Генерирую аудио...");
           const audioBuffer = await speech.textToSpeech(workingText, session.language);
           await ctx.replyWithAudio({
             source: audioBuffer,
@@ -57,14 +124,14 @@ function createCallbackHandler({
 
         if (callbackData === BOT_ACTIONS.TRANSLATE) {
           if (!baseText) {
-            await ctx.answerCbQuery("\u041D\u0435\u0442 \u0442\u0435\u043A\u0441\u0442\u0430 \u0434\u043B\u044F \u043F\u0435\u0440\u0435\u0432\u043E\u0434\u0430");
-            await ctx.reply("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u043E\u0442\u043F\u0440\u0430\u0432\u044C\u0442\u0435 \u0442\u0435\u043A\u0441\u0442 \u0438\u043B\u0438 \u0444\u043E\u0442\u043E \u0441 \u0442\u0435\u043A\u0441\u0442\u043E\u043C.");
+            await ctx.answerCbQuery("Нет текста для перевода");
+            await ctx.reply("Сначала отправьте текст или фото с текстом.");
             return;
           }
 
           await ctx.answerCbQuery();
           await ctx.reply(
-            "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u044F\u0437\u044B\u043A \u043F\u0435\u0440\u0435\u0432\u043E\u0434\u0430:",
+            "Выберите язык перевода:",
             createTranslateLanguageKeyboard()
           );
           return;
@@ -72,51 +139,61 @@ function createCallbackHandler({
 
         if (callbackData.startsWith("lang:")) {
           if (!baseText) {
-            await ctx.answerCbQuery("\u041D\u0435\u0442 \u0442\u0435\u043A\u0441\u0442\u0430 \u0434\u043B\u044F \u043F\u0435\u0440\u0435\u0432\u043E\u0434\u0430");
-            await ctx.reply("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u043E\u0442\u043F\u0440\u0430\u0432\u044C\u0442\u0435 \u0442\u0435\u043A\u0441\u0442 \u0438\u043B\u0438 \u0444\u043E\u0442\u043E \u0441 \u0442\u0435\u043A\u0441\u0442\u043E\u043C.");
+            await ctx.answerCbQuery("Нет текста для перевода");
+            await ctx.reply("Сначала отправьте текст или фото с текстом.");
             return;
           }
 
           const targetLanguage = callbackData.split(":")[1];
-          await ctx.answerCbQuery("\u041F\u0435\u0440\u0435\u0432\u043E\u0436\u0443...");
+          await ctx.answerCbQuery("Перевожу...");
           const translated = await translator.translateText(baseText, targetLanguage);
           sessionManager.update(userId, {
             language: targetLanguage,
-            lastTranslatedText: translated
+            lastTranslatedText: translated,
+            lastSearch: null
           });
 
-          await ctx.reply(`\u041F\u0435\u0440\u0435\u0432\u043E\u0434 (${targetLanguage}):\n\n${translated}`, createMainKeyboard());
+          await ctx.reply(`Перевод (${targetLanguage}):\n\n${translated}`, createMainKeyboard());
           return;
         }
 
         if (callbackData === BOT_ACTIONS.SEARCH) {
           if (!workingText) {
-            await ctx.answerCbQuery("\u041D\u0435\u0442 \u0442\u0435\u043A\u0441\u0442\u0430 \u0434\u043B\u044F \u043F\u043E\u0438\u0441\u043A\u0430");
-            await ctx.reply("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u043E\u0442\u043F\u0440\u0430\u0432\u044C\u0442\u0435 \u0442\u0435\u043A\u0441\u0442 \u0438\u043B\u0438 \u0444\u043E\u0442\u043E \u0441 \u0442\u0435\u043A\u0441\u0442\u043E\u043C.");
+            await ctx.answerCbQuery("Нет текста для поиска");
+            await ctx.reply("Сначала отправьте текст или фото с текстом.");
             return;
           }
 
-          await ctx.answerCbQuery("\u0418\u0449\u0443...");
-          const results = await search.searchText(workingText);
-          await ctx.reply(formatSearchResults(results), createMainKeyboard());
+          await ctx.answerCbQuery("Ищу...");
+          const searchResponse = await search.searchText(workingText);
+          sessionManager.update(userId, {
+            lastSearch: searchResponse
+          });
+
+          await ctx.reply(formatSearchResults(searchResponse), createReplyOptions());
           return;
         }
 
         if (callbackData === BOT_ACTIONS.WORD) {
           if (!workingText) {
-            await ctx.answerCbQuery("\u041D\u0435\u0442 \u0442\u0435\u043A\u0441\u0442\u0430 \u0434\u043B\u044F Word");
-            await ctx.reply("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u043E\u0442\u043F\u0440\u0430\u0432\u044C\u0442\u0435 \u0442\u0435\u043A\u0441\u0442 \u0438\u043B\u0438 \u0444\u043E\u0442\u043E \u0441 \u0442\u0435\u043A\u0441\u0442\u043E\u043C.");
+            await ctx.answerCbQuery("Нет текста для Word");
+            await ctx.reply("Сначала отправьте текст или фото с текстом.");
             return;
           }
 
-          await ctx.answerCbQuery("\u0421\u043E\u0437\u0434\u0430\u044E \u0434\u043E\u043A\u0443\u043C\u0435\u043D\u0442...");
+          await ctx.answerCbQuery("Создаю документ...");
           const fileBuffer = await word.generateDocx({
-            title: "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442 \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u043A\u0438",
-            text: workingText
+            title: "Отчёт по тексту и поиску",
+            originalText: baseText,
+            translatedText: session.lastTranslatedText,
+            workingText,
+            language: session.language,
+            search: session.lastSearch
           });
+
           await ctx.replyWithDocument({
             source: fileBuffer,
-            filename: "result.docx"
+            filename: buildDocumentFilename()
           });
           return;
         }
@@ -124,8 +201,8 @@ function createCallbackHandler({
         await ctx.answerCbQuery();
       } catch (error) {
         logger.error("Callback handling failed", error);
-        await ctx.answerCbQuery("\u041E\u0448\u0438\u0431\u043A\u0430");
-        await ctx.reply("\u041F\u0440\u043E\u0438\u0437\u043E\u0448\u043B\u0430 \u043E\u0448\u0438\u0431\u043A\u0430 \u0432\u043E \u0432\u0440\u0435\u043C\u044F \u043E\u0431\u0440\u0430\u0431\u043E\u0442\u043A\u0438 \u0437\u0430\u043F\u0440\u043E\u0441\u0430.");
+        await ctx.answerCbQuery("Ошибка");
+        await ctx.reply("Произошла ошибка во время обработки запроса.");
       }
     }
   };

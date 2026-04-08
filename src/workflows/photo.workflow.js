@@ -22,7 +22,11 @@ async function handlePhotoWorkflow({ ctx, vision, sessionManager }) {
     imageUrl: fileLink.toString()
   });
 
-  sessionManager.update(userId, { lastText: extractedText });
+  sessionManager.update(userId, {
+    lastText: extractedText,
+    lastTranslatedText: "",
+    lastSearch: null
+  });
 
   const preview = extractedText ? extractedText.slice(0, 1200) : "(\u043F\u0443\u0441\u0442\u043E)";
   await ctx.reply(`\u0422\u0435\u043A\u0441\u0442 \u0440\u0430\u0441\u043F\u043E\u0437\u043D\u0430\u043D:\n\n${preview}`, createMainKeyboard());
