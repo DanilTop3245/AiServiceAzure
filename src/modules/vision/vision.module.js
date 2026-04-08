@@ -28,15 +28,38 @@ async function pollOperationResult(resultUrl, headers) {
   throw new Error("OCR polling timeout.");
 }
 
+function parseInput(input) {
+  if (Buffer.isBuffer(input)) {
+    return { imageBuffer: input, contentType: "application/octet-stream", imageUrl: "" };
+  }
+
+  if (typeof input === "string") {
+    return { imageBuffer: null, contentType: "application/octet-stream", imageUrl: input };
+  }
+
+  if (input && typeof input === "object") {
+    return {
+      imageBuffer: input.imageBuffer || null,
+      contentType: input.contentType || "application/octet-stream",
+      imageUrl: input.imageUrl || ""
+    };
+  }
+
+  return { imageBuffer: null, contentType: "application/octet-stream", imageUrl: "" };
+}
+
 function createVisionModule() {
   const endpoint = process.env.AZURE_VISION_ENDPOINT;
   const key = process.env.AZURE_VISION_KEY;
   const docEndpoint = process.env.AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT;
   const docKey = process.env.AZURE_DOCUMENT_INTELLIGENCE_KEY;
+  const readLanguage = process.env.AZURE_VISION_READ_LANGUAGE;
 
   return {
-    async extractTextFromImage(imageUrl) {
-      if (docEndpoint && docKey) {
+    async extractTextFromImage(input) {
+      const { imageBuffer, contentType, imageUrl } = parseInput(input);
+
+      if (docEndpoint && docKey && imageUrl) {
         const analyzeUrl =
           `${docEndpoint}/documentintelligence/documentModels/prebuilt-read:analyze` +
           "?api-version=2024-11-30";
@@ -65,17 +88,19 @@ function createVisionModule() {
       }
 
       if (!endpoint || !key) {
-        return "Vision module is not configured. Set AZURE_VISION_ENDPOINT/AZURE_VISION_KEY or Document Intelligence keys.";
+        return "Vision module is not configured. Set AZURE_VISION_ENDPOINT/AZURE_VISION_KEY.";
       }
 
-      const submitUrl = `${endpoint}/vision/v3.2/read/analyze?language=unk`;
+      const submitUrl = readLanguage
+        ? `${endpoint}/vision/v3.2/read/analyze?language=${encodeURIComponent(readLanguage)}`
+        : `${endpoint}/vision/v3.2/read/analyze`;
       const submitResponse = await axios.post(
         submitUrl,
-        { url: imageUrl },
+        imageBuffer || { url: imageUrl },
         {
           headers: {
             "Ocp-Apim-Subscription-Key": key,
-            "Content-Type": "application/json"
+            "Content-Type": imageBuffer ? contentType : "application/json"
           }
         }
       );
@@ -100,4 +125,3 @@ function createVisionModule() {
 }
 
 module.exports = { createVisionModule };
-
